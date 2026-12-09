@@ -8,7 +8,7 @@ name: Release
 on:
   push:
     branches: [main]
-    paths: ['package.json']
+    paths: ['package.json', '.github/workflows/release.yml']
     tags: ['v*']
   workflow_dispatch:
 
@@ -25,6 +25,16 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      - name: Tag the version
+        # A published release needs a tag; create v<version> if this version has none yet.
+        shell: bash
+        run: |
+          V="v$(node -p "require('./package.json').version")"
+          if git ls-remote --exit-code --tags origin "refs/tags/$V" >/dev/null; then
+            echo "$V already tagged"
+          else
+            git tag "$V" && git push origin "$V"
+          fi
       - name: Build and publish
         run: npx electron-builder --win --publish always
         env:
