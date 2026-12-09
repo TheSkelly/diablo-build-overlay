@@ -24,7 +24,7 @@ There is also a `Portable` exe on each release that runs without installing, but
 ## Publishing an update (maintainers)
 
 1. Bump `version` in `package.json` (for example 1.0.1).
-2. Commit, then tag and push: `git tag v1.0.1 && git push origin main --tags`.
+2. Commit and push to `main`. (Pushing a tag like `v1.0.1` works too.)
 3. The **Release** workflow builds the installer on GitHub and publishes the release. Everyone's installed copy picks it up.
 
 ## How it works with the game
