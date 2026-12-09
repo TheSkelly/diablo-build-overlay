@@ -1,0 +1,27 @@
+# Builds the Windows installer and portable exe, and publishes them as a GitHub
+# Release. Runs when a version tag (like v1.0.1) is pushed, or by hand from the
+# Actions tab. Installed copies of the overlay find the new release and update.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Build and publish
+        run: npx electron-builder --win --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

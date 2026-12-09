@@ -1,0 +1,82 @@
+{
+  "name": "diablo-build-overlay",
+  "version": "1.0.0",
+  "description": "Read-only floating HUD that shows a Maxroll Diablo IV build over the game.",
+  "main": "src/main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win --publish never",
+    "release": "electron-builder --win --publish always"
+  },
+  "devDependencies": {
+    "electron": "^45.6.2",
+    "electron-builder": "^26.18.0"
+  },
+  "productName": "Diablo Build Overlay",
+  "author": "Diablo Build Overlay",
+  "build": {
+    "appId": "app.diablo.buildoverlay",
+    "productName": "Diablo Build Overlay",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "src/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": true,
+      "signExecutable": false
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Diablo Build Overlay",
+      "artifactName": "Diablo-Build-Overlay-Setup-${version}.exe",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico",
+      "runAfterFinish": true
+    },
+    "portable": {
+      "artifactName": "Diablo-Build-Overlay-Portable-${version}.exe"
+    },
+    "compression": "maximum",
+    "electronLanguages": [
+      "en-US"
+    ],
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "TheSkelly",
+        "repo": "diablo-build-overlay",
+        "releaseType": "release"
+      }
+    ]
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TheSkelly/diablo-build-overlay.git"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
