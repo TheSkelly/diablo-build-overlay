@@ -17,6 +17,13 @@ process.on('warning', w => {
   console.warn(w && w.stack ? w.stack : msg);
 });
 
+// The overlay never uses Bluetooth. Web pages it loads (Maxroll's ads and scripts) can
+// still make Chromium look for an adapter, which logs "Getting Default Adapter failed"
+// on PCs without one. Turn Web Bluetooth off and keep Chromium's own error noise out of
+// the console; the app's own messages still print.
+app.commandLine.appendSwitch('disable-features', 'WebBluetooth');
+app.commandLine.appendSwitch('log-level', '3');
+
 const SETTINGS_VERSION = 4;
 // Gear, Skills, Paragon, Talisman, Guide, Mercenaries and Trade are tabs of one window.
 const TABBED = ['gear', 'skills', 'paragon', 'talisman', 'overview', 'mercs', 'trade'];
