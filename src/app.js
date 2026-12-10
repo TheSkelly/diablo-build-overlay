@@ -168,6 +168,8 @@ document.addEventListener('mousemove', e => {
   moveTip(e);
 });
 document.addEventListener('mouseleave', () => { if (!dragging) setOver(false); hideTip(); });
+// Main reset the mouse state (the overlay was shown again): report afresh on the next move.
+overlay.onRearm(() => { overHit = false; dragging = false; });
 
 // Text boxes need keyboard focus, which the HUD normally never takes from the game.
 document.addEventListener('pointerdown', e => {

@@ -176,8 +176,19 @@ function sendState() {
 // forward:true keeps mouse moves coming, so hover tooltips work even when locked.
 function applyMouse() {
   if (!hud) return;
+  // Faded out while another window is in front: take no mouse input at all.
+  if (autoHidden) { hud.setIgnoreMouseEvents(true); return; }
   const pass = settings.locked || !overPanel;
   hud.setIgnoreMouseEvents(pass, { forward: true });
+}
+
+// Windows can stop forwarding mouse moves to a click-through window after it has been
+// hidden and shown again, which leaves the panels dead to the mouse. Re-arm it.
+function rearmMouse() {
+  overPanel = false;
+  hud.setIgnoreMouseEvents(false);
+  applyMouse();
+  send('rearm');
 }
 
 function setFocusable(on) {
@@ -295,10 +306,20 @@ function setLocked(on) {
 function showHud() {
   hud.showInactive(); // do not steal focus from the game
   hud.setAlwaysOnTop(true, 'screen-saver');
+  rearmMouse();
+}
+
+// Auto-hide (another window in front) fades the HUD out instead of hiding the window,
+// so it never goes through a hide and show cycle. It stays out of the way: invisible
+// and taking no clicks.
+function fadeHud(out) {
+  autoHidden = out;
+  hud.setOpacity(out ? 0 : 1);
+  if (out) applyMouse(); else rearmMouse();
 }
 
 function toggleVisible() {
-  autoHidden = false;
+  if (autoHidden) { fadeHud(false); if (!hud.isVisible()) showHud(); return; }
   if (hud.isVisible()) hud.hide(); else showHud();
 }
 
@@ -368,10 +389,10 @@ function onForeground(game) {
   gameFront = game;
   if (!settings.gameOnly) return;
   if (!game) {
-    if (hud.isVisible()) { autoHidden = true; hud.hide(); }
+    if (hud.isVisible()) fadeHud(true);
     if (site && site.isVisible()) { siteAutoHidden = true; site.hide(); }
   } else {
-    if (autoHidden) { autoHidden = false; showHud(); }
+    if (autoHidden) fadeHud(false);
     if (siteAutoHidden) { siteAutoHidden = false; if (siteView) site.showInactive(); }
   }
 }
@@ -379,8 +400,8 @@ function onForeground(game) {
 function setGameOnly(on) {
   settings.gameOnly = !!on;
   saveSettings();
-  if (!settings.gameOnly && autoHidden) { autoHidden = false; showHud(); }
-  if (settings.gameOnly && gameFront === false && hud.isVisible()) { autoHidden = true; hud.hide(); }
+  if (!settings.gameOnly && autoHidden) fadeHud(false);
+  if (settings.gameOnly && gameFront === false && hud.isVisible() && !autoHidden) fadeHud(true);
   sendState();
 }
 
@@ -556,7 +577,7 @@ ipcMain.on('cmd', (_e, cmd, arg) => {
       break;
     }
     case 'refreshTiers': loadTiers(); break;
-    case 'hide': autoHidden = false; hud.hide(); break;
+    case 'hide': if (autoHidden) fadeHud(false); hud.hide(); break;
     case 'quit': app.quitting = true; app.quit(); break;
     case 'copy': if (typeof arg === 'string') clipboard.writeText(arg.slice(0, 200)); break;
     case 'external': if (typeof arg === 'string' && hostIs(arg, [TRADE_HOST])) shell.openExternal(arg); break;
