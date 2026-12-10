@@ -20,11 +20,8 @@ process.on('warning', w => {
 const SETTINGS_VERSION = 4;
 // Gear, Skills, Paragon, Talisman, Guide, Mercenaries and Trade are tabs of one window.
 const TABBED = ['gear', 'skills', 'paragon', 'talisman', 'overview', 'mercs', 'trade'];
-// The Trade tab shows diablo.trade itself, in its own saved session so the sign-in is kept.
+// The Trade tab sends you to diablo.trade in your own browser (its bot check rejects embedded views).
 const TRADE_HOST = 'diablo.trade';
-const TRADE_PARTITION = 'persist:trade';
-// Sign-in pages diablo.trade may open in a popup. Anything else opens in the normal browser.
-const SIGNIN_HOSTS = ['battle.net', 'blizzard.com', 'discord.com', 'google.com', 'twitch.tv', 'apple.com', 'steampowered.com', 'steamcommunity.com', 'microsoft.com', 'live.com', 'xbox.com', 'playstation.com', 'sony.com'];
 const hostIs = (url, list) => { try { const h = new URL(url).hostname; return list.some(x => h === x || h.endsWith('.' + x)); } catch { return false; } };
 const TIER_URL = 'https://maxroll.gg/d4/tierlists/endgame-tier-list';
 const TIER_MAX_AGE = 6 * 60 * 60 * 1000; // refresh the tier list every 6 hours
@@ -48,7 +45,8 @@ const DEFAULTS = {
   variant: 0,
   opacity: 0.96,     // panel opacity
   scale: 1,          // UI size
-  locked: false,     // locked = the mouse always goes to the game
+  locked: false,
+  gameOnly: true,    // show the overlay only while Diablo IV is the window in front     // locked = the mouse always goes to the game
   display: null,     // which monitor the HUD covers (null = primary)
   panels: {},        // per panel: { x, y, w, h, open, z }
   dock: null,        // { x, y } of the command bar
@@ -149,6 +147,7 @@ function sendState() {
     opacity: settings.opacity,
     scale: settings.scale,
     locked: settings.locked,
+    gameOnly: settings.gameOnly,
     panels: settings.panels,
     dock: settings.dock,
     siteView: !!siteView,
@@ -291,6 +290,7 @@ function showHud() {
 }
 
 function toggleVisible() {
+  autoHidden = false;
   if (hud.isVisible()) hud.hide(); else showHud();
 }
 
@@ -348,45 +348,70 @@ function blockAds(ses) {
   });
 }
 
-// ---------- the Trade tab (diablo.trade in a <webview>) ----------
+// ---------- show the overlay only while Diablo IV is the window in front ----------
+// Reads which window has focus (its process name) from Windows. Nothing about the game itself.
 
-function setupTrade() {
-  const ses = session.fromPartition(TRADE_PARTITION);
-  // Present as plain Chrome; the site's bot check is stricter with app user agents.
-  const names = [app.getName(), 'Diablo Build Overlay', 'diablo-overlay'].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
-  ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp('\\s(' + names.join('|') + ')\\/\\S+', 'g'), ''));
+const GAME_EXE = /^diablo iv.*\.exe$/i;
+let gameFront = null, autoHidden = false, siteAutoHidden = false;
 
-  // Only diablo.trade may be shown in the HUD, with no access to the app.
-  hud.webContents.on('will-attach-webview', (e, prefs, params) => {
-    if (!hostIs(params.src, [TRADE_HOST])) { e.preventDefault(); return; }
-    delete prefs.preload;
-    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: TRADE_PARTITION });
-    params.partition = TRADE_PARTITION;
-  });
-
-  hud.webContents.on('did-attach-webview', (_e, guest) => {
-    trade = guest;
-    guest.setWindowOpenHandler(({ url }) => {
-      if (hostIs(url, [TRADE_HOST, ...SIGNIN_HOSTS])) {
-        return { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 760, autoHideMenuBar: true, backgroundColor: '#121012', title: 'Sign in' } };
-      }
-      if (/^https?:/.test(url)) shell.openExternal(url);
-      return { action: 'deny' };
-    });
-    // Sign-in popups must sit above the HUD.
-    guest.on('did-create-window', win => { win.setAlwaysOnTop(true, 'screen-saver'); win.focus(); });
-    // A click on the site takes keyboard focus, so you can type in its search boxes.
-    guest.on('before-mouse-event', (_ev, m) => {
-      if (m.type === 'mouseDown' && !hud.isFocused()) { tradeFocus = true; hud.setFocusable(true); hud.focus(); guest.focus(); }
-    });
-    guest.on('destroyed', () => { if (trade === guest) trade = null; });
-  });
-
-  // Hand focus back to the game once you click away from the site.
-  hud.on('blur', () => { if (tradeFocus) { tradeFocus = false; hud.setFocusable(false); } });
+function onForeground(game) {
+  if (game === gameFront) return;
+  gameFront = game;
+  if (!settings.gameOnly) return;
+  if (!game) {
+    if (hud.isVisible()) { autoHidden = true; hud.hide(); }
+    if (site && site.isVisible()) { siteAutoHidden = true; site.hide(); }
+  } else {
+    if (autoHidden) { autoHidden = false; showHud(); }
+    if (siteAutoHidden) { siteAutoHidden = false; if (siteView) site.showInactive(); }
+  }
 }
 
-let trade = null, tradeFocus = false;
+function setGameOnly(on) {
+  settings.gameOnly = !!on;
+  saveSettings();
+  if (!settings.gameOnly && autoHidden) { autoHidden = false; showHud(); }
+  if (settings.gameOnly && gameFront === false && hud.isVisible()) { autoHidden = true; hud.hide(); }
+  sendState();
+}
+
+function initFocusWatch() {
+  if (process.platform !== 'win32') return;
+  let fns;
+  try {
+    const koffi = require('koffi');
+    const user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll');
+    fns = {
+      fg: user32.func('void * __stdcall GetForegroundWindow()'),
+      pidOf: user32.func('uint32_t __stdcall GetWindowThreadProcessId(void *hwnd, _Out_ uint32_t *pid)'),
+      open: kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)'),
+      name: kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, void *buf, _Inout_ uint32_t *size)'),
+      close: kernel32.func('int __stdcall CloseHandle(void *h)')
+    };
+  } catch (e) { console.warn('Focus check unavailable:', e.message); return; }
+  const exeOf = pid => {
+    const h = fns.open(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
+    if (!h) return '';
+    try {
+      const buf = Buffer.alloc(2080), size = [1040];
+      return fns.name(h, 0, buf, size) ? path.basename(buf.toString('utf16le', 0, size[0] * 2)) : '';
+    } finally { fns.close(h); }
+  };
+  let last = null;
+  setInterval(() => {
+    try {
+      const hwnd = fns.fg();
+      if (!hwnd) return;                      // switching windows: wait for the next one
+      const key = String(hwnd);
+      if (key === last) return;
+      last = key;
+      const pid = [0];
+      fns.pidOf(hwnd, pid);
+      if (pid[0] === process.pid) return;     // our own windows keep things as they are
+      onForeground(GAME_EXE.test(exeOf(pid[0])));
+    } catch {}
+  }, 250);
+}
 
 function hudDisplay() {
   return screen.getAllDisplays().find(d => d.id === settings.display) || screen.getPrimaryDisplay();
@@ -412,8 +437,7 @@ function createWindows() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false,
-      webviewTag: true
+      backgroundThrottling: false
     }
   });
   hud.setAlwaysOnTop(true, 'screen-saver');
@@ -421,7 +445,6 @@ function createWindows() {
   hud.setIgnoreMouseEvents(true, { forward: true });
   hud.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   hud.webContents.on('will-navigate', e => e.preventDefault());
-  setupTrade();
 
   // Keep the HUD covering its monitor if the resolution changes.
   screen.on('display-metrics-changed', () => hud.setBounds(hudDisplay().bounds));
@@ -500,6 +523,7 @@ ipcMain.on('cmd', (_e, cmd, arg) => {
       saveSettings();
       sendState();
       break;
+    case 'gameOnly': setGameOnly(arg); break;
     case 'lock': setLocked(arg == null ? !settings.locked : arg); break;
     case 'reload': closeSiteView(); site.webContents.reload(); break;
     case 'url': {
@@ -516,7 +540,7 @@ ipcMain.on('cmd', (_e, cmd, arg) => {
       break;
     }
     case 'refreshTiers': loadTiers(); break;
-    case 'hide': hud.hide(); break;
+    case 'hide': autoHidden = false; hud.hide(); break;
     case 'quit': app.quitting = true; app.quit(); break;
     case 'copy': if (typeof arg === 'string') clipboard.writeText(arg.slice(0, 200)); break;
     case 'external': if (typeof arg === 'string' && hostIs(arg, [TRADE_HOST])) shell.openExternal(arg); break;
@@ -550,6 +574,7 @@ app.whenReady().then(() => {
   createWindows();
   registerHotkeys();
   initUpdates();
+  initFocusWatch();
 });
 
 app.on('before-quit', () => { app.quitting = true; });

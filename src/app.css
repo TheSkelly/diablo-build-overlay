@@ -503,14 +503,16 @@ kbd { font: 600 11px var(--body); padding: 2px 7px; border-radius: 5px; border: 
   font: 600 11.5px/1 var(--body); color: #10240f; background: linear-gradient(180deg, #7fe07a, #4fb24a); box-shadow: 0 0 12px rgba(95,201,95,.45); }
 .upd svg { width: 12px; height: 12px; transform: rotate(180deg); }
 
-/* ---------- Trade tab: diablo.trade in a webview ---------- */
-.tradehost { display: flex; flex-direction: column; height: 0; flex: 0 0 0; overflow: hidden; visibility: hidden; }
-.panel.trading .pbody { display: none; }
-.panel.trading .tradehost { flex: 1 1 auto; visibility: visible; min-height: 0; }
-.tradehost .tbar { display: flex; align-items: center; gap: 2px; padding: 4px 8px; border-bottom: 1px solid var(--line); position: relative; }
-.tradehost .turl { flex: 1; min-width: 0; margin-left: 6px; font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.tradehost .tnote { position: absolute; right: 10px; top: calc(100% + 8px); z-index: 2; max-width: 70%; padding: 7px 11px; border-radius: 8px; font-size: 12px; color: #f3e6d3;
-  background: rgba(20,15,14,.94); border: 1px solid var(--line2); box-shadow: 0 8px 24px rgba(0,0,0,.6); opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s; pointer-events: none; }
-.tradehost .tnote.on { opacity: 1; transform: none; }
-.tradehost webview { flex: 1 1 auto; min-height: 0; width: 100%; background: #121012; border-radius: 0 0 11px 11px; overflow: hidden; }
+/* ---------- Trade tab ---------- */
+.tlistx { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.trow { display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: rgba(0,0,0,.18); cursor: pointer; }
+.trow:hover { border-color: color-mix(in srgb, var(--c) 55%, var(--line)); }
+.trow .slotico { width: 34px; height: 34px; flex: none; }
+.trow .slotico img { width: 100%; height: 100%; object-fit: contain; }
+.trow .ttx { flex: 1; min-width: 0; }
+.trow .iname { font: 700 13px/1.2 var(--display); color: var(--c); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.trow .slot { font-size: 10.5px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); }
+.trow .btn { padding: 4px 12px; }
+label.chk { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; font-size: 12.5px; color: var(--text); cursor: pointer; }
+label.chk input { accent-color: var(--ember, #e0582a); }
 .item, .dslot { cursor: pointer; }

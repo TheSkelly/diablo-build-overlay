@@ -56,10 +56,6 @@ const ICONS = {
   external: ['M14 4h6v6', 'M20 4l-9 9', 'M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5'],
   chevron: ['M6 9l6 6 6-6'],
   trade: ['M12 3v18', 'M7 21h10', 'M4 7h16', 'M6 7l-3 7a3 3 0 0 0 6 0z', 'M18 7l-3 7a3 3 0 0 0 6 0z'],
-  back: ['M15 5l-7 7 7 7'],
-  fwd: ['M9 5l7 7-7 7'],
-  reload: ['M20 12a8 8 0 1 1-2.3-5.6', 'M20 4v5h-5'],
-  home: ['M4 11l8-7 8 7', 'M6 9.5V20h12V9.5'],
   fit: ['M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5']
 };
 
@@ -132,7 +128,7 @@ const PANELS = {
   talisman: { title: 'Talisman', sub: () => variant() && variant().title, render: renderTalisman, site: true },
   overview: { title: 'Guide', sub: () => build && build.author ? 'by ' + build.author : '', render: renderOverview, site: true },
   mercs: { title: 'Mercenaries', sub: () => variant() && variant().title, render: renderMercs, site: true },
-  trade: { title: 'Trade', sub: () => '', render: () => null },
+  trade: { title: 'Trade', sub: () => '', render: v => renderTrade(v) },
   settings: { title: 'Settings', sub: () => '', render: renderSettings, icon: 'settings' }
 };
 // The build sections are tabs of one window, 'build'. Builds and Settings stay separate.
@@ -300,8 +296,7 @@ function buildWindowEl() {
   const tabs = h('div', { class: 'ptabs', role: 'tablist' });
   const body = h('div', { class: 'pbody' });
   const grip = h('div', { class: 'resize' });
-  const tradeHost = h('div', { class: 'tradehost' });
-  el = h('section', { id: 'p-build', class: 'panel tabbed hit' }, head, tabs, body, tradeHost, grip);
+  el = h('section', { id: 'p-build', class: 'panel tabbed hit' }, head, tabs, body, grip);
   addResizers(el, 'build');
   head.addEventListener('pointerdown', e => { bringToFront('build'); startDrag(e, el, 'build'); });
   tabs.addEventListener('pointerdown', e => { if (!e.target.closest('button')) { bringToFront('build'); startDrag(e, el, 'build'); } });
@@ -366,7 +361,7 @@ function headerControls() {
     h('button', { class: 'pbtn', title: `Lock: the mouse always goes to the game (${pretty(k.toggleLock)})`, onclick: () => overlay.cmd('lock') }, svgIcon(ICONS.unlock)),
     h('button', { class: 'pbtn' + (panels.settings && panels.settings.open ? ' on' : ''), title: 'Settings', onclick: () => togglePanel('settings') }, svgIcon(ICONS.settings)),
     buildTab() === 'trade'
-      ? h('button', { class: 'pbtn', title: 'Open this page in your web browser', onclick: () => overlay.cmd('external', tradeView && tradeView.getURL ? tradeView.getURL() : TRADE_HOME) }, svgIcon(ICONS.external))
+      ? h('button', { class: 'pbtn', title: 'Open diablo.trade in your browser', onclick: () => overlay.cmd('external', TRADE_HOME) }, svgIcon(ICONS.external))
       : h('button', { class: 'pbtn', title: 'Open this section on Maxroll', onclick: () => openSite(buildTab()) }, svgIcon(ICONS.external)),
     h('button', { class: 'pbtn', title: `Hide everything (${pretty(k.toggleVisible)})`, onclick: () => overlay.cmd('hide') }, svgIcon(ICONS.hide)),
     h('button', { class: 'pbtn', title: `Close (${pretty(state.sectionHotkeys.gear || '')} brings it back)`, onclick: () => { panels.build.open = false; ui.menu = false; saveLayout(); renderAll(); } }, svgIcon(ICONS.close))
@@ -465,7 +460,7 @@ function renderPanels(force) {
     el.style.height = Math.min(g.h, window.innerHeight - 8) + 'px';
     if (id === 'builds') { el.style.height = 'auto'; el.style.maxHeight = g.h + 'px'; }
     el.classList.toggle('locked', !!state.locked);
-    if (id === 'build') { renderTabs(el); el.classList.toggle('trading', buildTab() === 'trade'); if (buildTab() === 'trade') ensureTrade(el); }
+    if (id === 'build') renderTabs(el);
     else { const sub = PANELS[id].sub(); el.querySelector('.psub').textContent = sub ? '· ' + sub : ''; }
     const body = el.querySelector('.pbody');
     const sig = contentSig(id);
@@ -487,7 +482,7 @@ function renderPanels(force) {
 let buildStamp = 0, tierStamp = 0, uiStamp = 0;
 function contentSig(id) {
   if (id === 'build') id = buildTab();
-  return [id, buildStamp, ui.variant, id === 'builds' ? tierStamp + ':' + uiStamp + ':' + state.buildUrl : '', id === 'settings' ? JSON.stringify([state.opacity, state.scale, state.buildUrl]) : ''].join('|');
+  return [id, buildStamp, ui.variant, id === 'builds' ? tierStamp + ':' + uiStamp + ':' + state.buildUrl : '', id === 'settings' ? JSON.stringify([state.opacity, state.scale, state.buildUrl, state.gameOnly]) : ''].join('|');
 }
 
 function content(id) {
@@ -741,45 +736,11 @@ function renderGear(v) {
     view, notes('Gear guide notes', v.notes.gear, 'gear')];
 }
 
-// ---------- trade: diablo.trade inside the build window ----------
+// ---------- trade: the build's pieces, found on diablo.trade in your browser ----------
+// diablo.trade has no public API and its bot check rejects pages shown inside apps,
+// so this opens the site in your own browser with the item's name on the clipboard.
 
 const TRADE_HOME = 'https://diablo.trade/listings/items';
-let tradeView = null, tradeReady = false, tradeQueue = null;
-
-function tradeNote(text) {
-  const n = document.querySelector('#p-build .tnote');
-  if (!n) return;
-  n.textContent = text || '';
-  n.classList.toggle('on', !!text);
-  clearTimeout(tradeNote.t);
-  if (text) tradeNote.t = setTimeout(() => n.classList.remove('on'), 6000);
-}
-
-// The webview lives beside the tab body and is never rebuilt, so the page, the
-// sign-in and the scroll position stay as you left them when you switch tabs.
-function ensureTrade(el) {
-  const host = el.querySelector('.tradehost');
-  if (tradeView && host.contains(tradeView)) return;
-  const btn = (icon, title, fn) => h('button', { class: 'pbtn', title, onclick: fn }, svgIcon(ICONS[icon]));
-  const bar = h('div', { class: 'tbar' },
-    btn('back', 'Back', () => tradeView.canGoBack() && tradeView.goBack()),
-    btn('fwd', 'Forward', () => tradeView.canGoForward() && tradeView.goForward()),
-    btn('reload', 'Reload', () => tradeView.reload()),
-    btn('home', 'Item listings', () => tradeView.loadURL(TRADE_HOME)),
-    h('div', { class: 'turl' }),
-    h('div', { class: 'tnote' }));
-  tradeView = document.createElement('webview');
-  tradeView.setAttribute('partition', 'persist:trade');
-  tradeView.setAttribute('allowpopups', '');
-  tradeView.setAttribute('src', TRADE_HOME);
-  tradeReady = false;
-  const showUrl = () => { const u = bar.querySelector('.turl'); try { const x = new URL(tradeView.getURL()); u.textContent = x.hostname + x.pathname; } catch { u.textContent = ''; } };
-  tradeView.addEventListener('did-start-loading', () => { tradeReady = false; });
-  tradeView.addEventListener('did-navigate', showUrl);
-  tradeView.addEventListener('did-navigate-in-page', showUrl);
-  tradeView.addEventListener('dom-ready', () => { tradeReady = true; showUrl(); if (tradeQueue) { const q = tradeQueue; tradeQueue = null; fillTradeSearch(q); } });
-  host.replaceChildren(bar, tradeView);
-}
 
 // What to search for: uniques and mythics by name, legendaries by their aspect.
 function tradeQuery(it) {
@@ -791,33 +752,19 @@ function findOnTrade(it) {
   const q = tradeQuery(it);
   if (!q) return;
   overlay.cmd('copy', q);
-  togglePanel('trade', true);
-  const el = $('p-build');
-  if (el) ensureTrade(el);
-  const onList = (() => { try { return new URL(tradeView.getURL()).pathname.startsWith('/listings/items'); } catch { return false; } })();
-  if (tradeReady && onList) fillTradeSearch(q);
-  else { tradeQueue = q; if (!onList && tradeReady) tradeView.loadURL(TRADE_HOME); }
+  overlay.cmd('external', TRADE_HOME);
 }
 
-// diablo.trade has no public API, so this types the name into the site's own
-// search box. The name is also on the clipboard in case the box isn't found.
-async function fillTradeSearch(q) {
-  tradeNote(`Searching for "${q}"…`);
-  const script = `(async () => {
-    const q = ${JSON.stringify(q)};
-    const pick = () => [...document.querySelectorAll('input')].find(i => i.offsetParent && (i.type === 'search' || /search|item|name/i.test((i.placeholder || '') + ' ' + (i.name || '') + ' ' + (i.getAttribute('aria-label') || ''))));
-    let box = null;
-    for (let t = 0; t < 40 && !(box = pick()); t++) await new Promise(r => setTimeout(r, 250));
-    if (!box) return false;
-    box.focus();
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(box, q);
-    box.dispatchEvent(new Event('input', { bubbles: true }));
-    box.dispatchEvent(new Event('change', { bubbles: true }));
-    return true;
-  })()`;
-  let ok = false;
-  try { ok = await tradeView.executeJavaScript(script); } catch {}
-  tradeNote(ok ? `Typed "${q}" into the search. Pick it from the list.` : `"${q}" is copied. Click the site's search box and press Ctrl+V.`);
+function renderTrade(v) {
+  const rows = v.gear.map((it, i) => h('div', { class: `trow rar-${it.kind}`, 'data-tip': `i:g:${i}`, onclick: () => findOnTrade(it) },
+    h('div', { class: 'slotico' }, img(it.icon)),
+    h('div', { class: 'ttx' }, h('div', { class: 'iname' }, shortName(it)), h('div', { class: 'slot' }, [rarityLabel(it), it.slotName].filter(Boolean).join(' '))),
+    h('button', { class: 'btn' }, 'Find')));
+  return [
+    h('div', { class: 'row' }, h('button', { class: 'btn primary', onclick: () => overlay.cmd('external', TRADE_HOME) }, 'Open diablo.trade')),
+    h('div', { class: 'hint' }, 'Opens in your web browser, where your diablo.trade sign-in lives. Find copies the piece\'s name: click the site\'s search box and press Ctrl+V. Clicking a piece on the Gear tab does the same.'),
+    v.gear.length ? h('div', { class: 'tlistx' }, rows) : h('div', { class: 'empty' }, 'No gear listed for this variant.')
+  ];
 }
 
 // ---------- talisman: the wheel, like the game and Maxroll ----------
@@ -1022,6 +969,8 @@ function renderSettings() {
     h('div', { class: 'sec' }, 'Hotkeys'),
     h('div', { class: 'keys' }, rows.flatMap(([key, what]) => [h('kbd', null, pretty(key)), h('span', null, what)])),
     h('div', { class: 'sec' }, 'Overlay'),
+    h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.gameOnly !== false, onchange: e => overlay.cmd('gameOnly', e.target.checked) }),
+      h('span', null, 'Only show over Diablo IV (hide when another window is in front)')),
     h('div', { class: 'hint' }, `Version ${state.appVersion || '?'}${updateText() ? ' · ' + updateText() : ''}`),
     h('div', { class: 'row' },
       state.update && state.update.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => overlay.cmd('installUpdate') }, 'Restart and update') : null,
