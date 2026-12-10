@@ -30,7 +30,7 @@ There is also a `Portable` exe on each release that runs without installing, but
 ## How it works with the game
 
 - The overlay covers the whole screen but is invisible except for the windows you open. Clicks anywhere else go straight to the game.
-- Gear, Skills, Paragon, Talisman, Guide and Mercs are tabs in one build window. There is no separate bar: the window's title shows the build and its version (click the version to switch), and its buttons are the crown (build picker; picking a build closes it), lock, settings, open on Maxroll, hide and close. Settings is its own window.
+- Gear, Skills, Paragon, Talisman, Guide, Mercs and Trade are tabs in one build window. There is no separate bar: the window's title shows the build and its version (click the version to switch), and its buttons are the crown (build picker; picking a build closes it), lock, settings, open on Maxroll, hide and close. Settings is its own window.
 - Windows float freely: drag one by its title bar or tab strip, resize it from any edge or corner, close it with the X. If you close the build window, Ctrl+Shift+1 to 6 brings it back. Their positions are remembered.
 - **Lock** (padlock button, or Ctrl+Shift+C) sends every click to the game, even over the window. The title bar shows "Locked" and its buttons hide; press Ctrl+Shift+C to unlock. Hover tooltips still work while locked.
 - Typing in a box (the gear search, the build link) takes keyboard focus until you press Escape or click back into the game.
@@ -61,6 +61,7 @@ A section hotkey opens the build window on that tab, or closes the window if tha
 - **Skills**: the skill bar, specialization and the full skill tree with the build's picks lit in gold and their ranks. Scroll to zoom, drag to move, double-click to fit. Hover any node for its description.
 - **Paragon**: every board rotated and in place, with the nodes to take lit by type and glyphs labeled. Hover a node for its stats, a legendary node for its power, a socket for its glyph.
 - **Talisman**, **Guide**, **Mercs**: the seal and charms, the guide summary, and the mercenary setup.
+- **Trade**: https://diablo.trade inside the window, with back, forward, reload and home buttons. Your sign-in is kept between launches. Click a piece on the Gear tab to search for it there (the name is also copied, so Ctrl+V works if the search box isn't filled). The site may show its "verify you are human" check the first time. The overlay only shows the site; it does not read listings in the background.
 - The arrow button on a panel opens that section of the Maxroll page in its own window.
 - The gear button in the window's title bar has panel opacity, size, the build link (paste any Maxroll Diablo 4 build guide link and press Load build), Refresh build, Reset layout and the hotkey list.
 

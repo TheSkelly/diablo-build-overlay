@@ -3,7 +3,7 @@
 // reads the builds from them, and draws its own panels on a transparent layer over
 // the game. It never reads game memory and never sends input to the game.
 
-const { app, BrowserWindow, globalShortcut, ipcMain, screen, session } = require('electron');
+const { app, BrowserWindow, clipboard, globalShortcut, ipcMain, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -18,8 +18,14 @@ process.on('warning', w => {
 });
 
 const SETTINGS_VERSION = 4;
-// Gear, Skills, Paragon, Talisman, Guide and Mercenaries are tabs of one window.
-const TABBED = ['gear', 'skills', 'paragon', 'talisman', 'overview', 'mercs'];
+// Gear, Skills, Paragon, Talisman, Guide, Mercenaries and Trade are tabs of one window.
+const TABBED = ['gear', 'skills', 'paragon', 'talisman', 'overview', 'mercs', 'trade'];
+// The Trade tab shows diablo.trade itself, in its own saved session so the sign-in is kept.
+const TRADE_HOST = 'diablo.trade';
+const TRADE_PARTITION = 'persist:trade';
+// Sign-in pages diablo.trade may open in a popup. Anything else opens in the normal browser.
+const SIGNIN_HOSTS = ['battle.net', 'blizzard.com', 'discord.com', 'google.com', 'twitch.tv', 'apple.com', 'steampowered.com', 'steamcommunity.com', 'microsoft.com', 'live.com', 'xbox.com', 'playstation.com', 'sony.com'];
+const hostIs = (url, list) => { try { const h = new URL(url).hostname; return list.some(x => h === x || h.endsWith('.' + x)); } catch { return false; } };
 const TIER_URL = 'https://maxroll.gg/d4/tierlists/endgame-tier-list';
 const TIER_MAX_AGE = 6 * 60 * 60 * 1000; // refresh the tier list every 6 hours
 
@@ -342,6 +348,46 @@ function blockAds(ses) {
   });
 }
 
+// ---------- the Trade tab (diablo.trade in a <webview>) ----------
+
+function setupTrade() {
+  const ses = session.fromPartition(TRADE_PARTITION);
+  // Present as plain Chrome; the site's bot check is stricter with app user agents.
+  const names = [app.getName(), 'Diablo Build Overlay', 'diablo-overlay'].map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+  ses.setUserAgent(ses.getUserAgent().replace(/\sElectron\/\S+/, '').replace(new RegExp('\\s(' + names.join('|') + ')\\/\\S+', 'g'), ''));
+
+  // Only diablo.trade may be shown in the HUD, with no access to the app.
+  hud.webContents.on('will-attach-webview', (e, prefs, params) => {
+    if (!hostIs(params.src, [TRADE_HOST])) { e.preventDefault(); return; }
+    delete prefs.preload;
+    Object.assign(prefs, { nodeIntegration: false, contextIsolation: true, sandbox: true, partition: TRADE_PARTITION });
+    params.partition = TRADE_PARTITION;
+  });
+
+  hud.webContents.on('did-attach-webview', (_e, guest) => {
+    trade = guest;
+    guest.setWindowOpenHandler(({ url }) => {
+      if (hostIs(url, [TRADE_HOST, ...SIGNIN_HOSTS])) {
+        return { action: 'allow', overrideBrowserWindowOptions: { width: 560, height: 760, autoHideMenuBar: true, backgroundColor: '#121012', title: 'Sign in' } };
+      }
+      if (/^https?:/.test(url)) shell.openExternal(url);
+      return { action: 'deny' };
+    });
+    // Sign-in popups must sit above the HUD.
+    guest.on('did-create-window', win => { win.setAlwaysOnTop(true, 'screen-saver'); win.focus(); });
+    // A click on the site takes keyboard focus, so you can type in its search boxes.
+    guest.on('before-mouse-event', (_ev, m) => {
+      if (m.type === 'mouseDown' && !hud.isFocused()) { tradeFocus = true; hud.setFocusable(true); hud.focus(); guest.focus(); }
+    });
+    guest.on('destroyed', () => { if (trade === guest) trade = null; });
+  });
+
+  // Hand focus back to the game once you click away from the site.
+  hud.on('blur', () => { if (tradeFocus) { tradeFocus = false; hud.setFocusable(false); } });
+}
+
+let trade = null, tradeFocus = false;
+
 function hudDisplay() {
   return screen.getAllDisplays().find(d => d.id === settings.display) || screen.getPrimaryDisplay();
 }
@@ -366,7 +412,8 @@ function createWindows() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      webviewTag: true
     }
   });
   hud.setAlwaysOnTop(true, 'screen-saver');
@@ -374,6 +421,7 @@ function createWindows() {
   hud.setIgnoreMouseEvents(true, { forward: true });
   hud.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   hud.webContents.on('will-navigate', e => e.preventDefault());
+  setupTrade();
 
   // Keep the HUD covering its monitor if the resolution changes.
   screen.on('display-metrics-changed', () => hud.setBounds(hudDisplay().bounds));
@@ -470,6 +518,8 @@ ipcMain.on('cmd', (_e, cmd, arg) => {
     case 'refreshTiers': loadTiers(); break;
     case 'hide': hud.hide(); break;
     case 'quit': app.quitting = true; app.quit(); break;
+    case 'copy': if (typeof arg === 'string') clipboard.writeText(arg.slice(0, 200)); break;
+    case 'external': if (typeof arg === 'string' && hostIs(arg, [TRADE_HOST])) shell.openExternal(arg); break;
   }
 });
 
