@@ -1,6 +1,6 @@
 {
   "name": "diablo-build-overlay",
-  "version": "1.0.4",
+  "version": "1.0.5",
   "description": "Read-only floating HUD that shows a Maxroll Diablo IV build over the game.",
   "main": "src/main.js",
   "private": true,

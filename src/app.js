@@ -482,7 +482,7 @@ function renderPanels(force) {
 let buildStamp = 0, tierStamp = 0, uiStamp = 0;
 function contentSig(id) {
   if (id === 'build') id = buildTab();
-  return [id, buildStamp, ui.variant, id === 'builds' ? tierStamp + ':' + uiStamp + ':' + state.buildUrl : '', id === 'settings' ? JSON.stringify([state.opacity, state.scale, state.buildUrl, state.gameOnly]) : ''].join('|');
+  return [id, buildStamp, ui.variant, id === 'builds' ? tierStamp + ':' + uiStamp + ':' + state.buildUrl : '', id === 'settings' ? JSON.stringify([state.opacity, state.scale, state.buildUrl, state.gameOnly, state.focusCheck]) : ''].join('|');
 }
 
 function content(id) {
@@ -971,6 +971,7 @@ function renderSettings() {
     h('div', { class: 'sec' }, 'Overlay'),
     h('label', { class: 'chk' }, h('input', { type: 'checkbox', checked: state.gameOnly !== false, onchange: e => overlay.cmd('gameOnly', e.target.checked) }),
       h('span', null, 'Only show over Diablo IV (hide when another window is in front)')),
+    state.gameOnly !== false && state.focusCheck && state.focusCheck !== 'on' ? h('div', { class: 'hint warn' }, 'Not working: the window check ' + state.focusCheck + '. If you run from source, close the overlay and start it again with start.bat so it installs what it needs.') : null,
     h('div', { class: 'hint' }, `Version ${state.appVersion || '?'}${updateText() ? ' · ' + updateText() : ''}`),
     h('div', { class: 'row' },
       state.update && state.update.state === 'ready' ? h('button', { class: 'btn primary', onclick: () => overlay.cmd('installUpdate') }, 'Restart and update') : null,

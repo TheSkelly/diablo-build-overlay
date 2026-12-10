@@ -52,8 +52,8 @@ const DEFAULTS = {
   variant: 0,
   opacity: 0.96,     // panel opacity
   scale: 1,          // UI size
-  locked: false,
-  gameOnly: true,    // show the overlay only while Diablo IV is the window in front     // locked = the mouse always goes to the game
+  locked: false,     // locked = the mouse always goes to the game
+  gameOnly: true,    // show the overlay only while Diablo IV is the window in front
   display: null,     // which monitor the HUD covers (null = primary)
   panels: {},        // per panel: { x, y, w, h, open, z }
   dock: null,        // { x, y } of the command bar
@@ -155,6 +155,7 @@ function sendState() {
     scale: settings.scale,
     locked: settings.locked,
     gameOnly: settings.gameOnly,
+    focusCheck,
     panels: settings.panels,
     dock: settings.dock,
     siteView: !!siteView,
@@ -360,6 +361,7 @@ function blockAds(ses) {
 
 const GAME_EXE = /^diablo iv.*\.exe$/i;
 let gameFront = null, autoHidden = false, siteAutoHidden = false;
+let focusCheck = process.platform === 'win32' ? 'starting' : 'Windows only'; // 'on' when working, otherwise why not
 
 function onForeground(game) {
   if (game === gameFront) return;
@@ -395,7 +397,14 @@ function initFocusWatch() {
       name: kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, void *buf, _Inout_ uint32_t *size)'),
       close: kernel32.func('int __stdcall CloseHandle(void *h)')
     };
-  } catch (e) { console.warn('Focus check unavailable:', e.message); return; }
+  } catch (e) {
+    focusCheck = 'could not start: ' + e.message.split('\n')[0];
+    console.warn('Focus check unavailable:', e.message);
+    sendState();
+    return;
+  }
+  focusCheck = 'on';
+  sendState();
   const exeOf = pid => {
     const h = fns.open(0x1000, 0, pid); // PROCESS_QUERY_LIMITED_INFORMATION
     if (!h) return '';
