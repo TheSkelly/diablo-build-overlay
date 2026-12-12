@@ -123,6 +123,7 @@
     const horadric = it.horadric ? affixText(it.horadric.nid) : null;
     const aspectPowers = magic === 1 ? (it.aspects || []).map(a => safe(() => affixText(a.nid))).filter(r => r && r.power).map(r => r.power) : [];
     return {
+      iid: Number(idx),  // index in the planner's item list; Maxroll's tooltips are keyed by it
       aspectPowers,
       slot: String(slot),
       slotName: isTal ? (kind === 'Seal' ? 'Seal' : 'Charm') : (SLOT_LABEL[type] || type.replace(/([a-z])([A-Z])/g, '$1 $2') || 'Slot ' + slot),

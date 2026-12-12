@@ -518,6 +518,7 @@ function moveTip(e) {
     const body = tipFor(key);
     if (!body) { hideTip(); return; }
     tipEl.replaceChildren(...[body].flat(Infinity).filter(Boolean));
+    tipEl.classList.toggle('mx', !!tipEl.querySelector(':scope > .mxwrap'));
     tipEl.style.cssText = '';
     const c = tipEl.dataset.c;
     if (c) tipEl.style.setProperty('--c', c);
@@ -591,8 +592,59 @@ function tipFor(key) {
   return null;
 }
 
+// ---------- Maxroll's own item tooltips ----------
+// Main copies each item's tooltip from the Maxroll page (keyed by the planner's item
+// index). We show it as is, so the numbers match the site, after keeping only plain
+// markup: no scripts, no handlers, no links, images only from Maxroll's asset host.
+
+let mxTips = {};
+const MX_TAGS = new Set(['DIV', 'SPAN', 'UL', 'LI', 'P', 'B', 'I', 'EM', 'STRONG', 'BR', 'SMALL', 'SUP', 'SUB']);
+const MX_STYLE = /^(\s*(background-image:\s*url\((&quot;|"|')?https:\/\/assets-ng\.maxroll\.gg\/[^)"'\s]+(&quot;|"|')?\)|background-position:[-\d.\sem%px]+|width:[\d.]+(em|%|px)|height:[\d.]+(em|%|px))\s*;?)+$/i;
+const mxCache = new Map();
+
+function mxNode(html) {
+  if (mxCache.has(html)) return mxCache.get(html).cloneNode(true);
+  const doc = new DOMParser().parseFromString(`<div>${html}</div>`, 'text/html');
+  const clean = el => {
+    for (const ch of [...el.children]) {
+      if (!MX_TAGS.has(ch.tagName)) { ch.remove(); continue; }
+      for (const a of [...ch.attributes]) {
+        if (a.name === 'class') continue;
+        if (a.name === 'style' && MX_STYLE.test(a.value)) continue;
+        ch.removeAttribute(a.name);
+      }
+      clean(ch);
+    }
+  };
+  const root = doc.body.firstElementChild;
+  clean(root);
+  const node = document.importNode(root.firstElementChild || root, true);
+  mxCache.set(html, node);
+  return node.cloneNode(true);
+}
+
+const mxHtml = it => it && it.iid != null && mxTips[it.iid];
+
+// The stat lines Maxroll shows (with their real numbers) for the cards and the search.
+const mxLineCache = new Map();
+function mxLines(it) {
+  const html = mxHtml(it);
+  if (!html) return null;
+  if (mxLineCache.has(html)) return mxLineCache.get(html);
+  const n = mxNode(html);
+  const lines = [...n.querySelectorAll(':scope > ul > li')].filter(li => !/d4t-list-unique|d4t-list-aspect/.test(li.className)).map(li => {
+    const c = li.cloneNode(true);
+    c.querySelectorAll('.d4-color-inactive').forEach(x => x.remove());
+    return { name: c.textContent.replace(/\s+/g, ' ').trim(), greater: /greater/.test(li.className), temper: /tempered/.test(li.className) };
+  }).filter(l => l.name);
+  mxLineCache.set(html, lines);
+  return lines;
+}
+
 function itemTip(it) {
   if (!it) return null;
+  const html = mxHtml(it);
+  if (html) return h('div', { class: 'mxwrap' }, mxNode(html));
   const c = RARITY[it.kind] || it.color || 'var(--bronze-hi)';
   const body = [];
   if (it.implicits.length) body.push(h('ul', null, it.implicits.map(x => h('li', { class: 'imp' }, x.name))), h('div', { class: 'div' }));
@@ -656,8 +708,11 @@ function paragonTip(bi, cell) {
 // ---------- gear ----------
 
 function itemCard(it, idx, list) {
-  const lines = [...it.affixes.slice(0, 4).map(a => h('li', { class: a.greater ? 'g' : null }, a.name))];
-  const search = [it.slotName, it.name, it.kind, it.base, ...it.affixes.map(a => a.name), ...it.tempers.map(a => a.name), ...it.special.map(a => a.name)].join(' ').toLowerCase();
+  // Maxroll's stat lines (real numbers) once its tooltips are in, else the build's affix names.
+  const mx = mxLines(it);
+  const lines = mx ? mx.filter(l => !l.temper).slice(0, 4).map(a => h('li', { class: a.greater ? 'g' : null }, a.name))
+    : it.affixes.slice(0, 4).map(a => h('li', { class: a.greater ? 'g' : null }, a.name));
+  const search = searchText(it);
   return h('div', { class: `item rar-${it.kind}`, 'data-tip': `i:${list}:${idx}`, 'data-search': search, onclick: () => findOnTrade(it) },
     h('div', { class: 'slotico' }, img(it.icon)),
     h('div', { class: 'slot' }, it.slotName, h('span', { class: 'kind' }, it.kind === 'Aspect' ? 'Legendary' : it.kind)),
@@ -687,7 +742,7 @@ const DOLL_LEFT = ['4', '5', '13', '14', '15', '7'];   // helm, chest, gloves, p
 const DOLL_RIGHT = ['18', '16', '17', '6'];            // amulet, rings, off hand (other weapons follow)
 const rarityLabel = it => it.kind === 'Aspect' ? 'Legendary' : it.kind === 'Item' ? '' : it.kind;
 const shortName = it => it.kind === 'Aspect' ? it.name.replace(/^Aspect of (the )?/i, '').replace(/ Aspect(?= \+|$)/g, '').replace(/ \+ Aspect of (the )?/gi, ' + ') : it.name;
-const searchText = it => [it.slotName, it.name, it.kind, it.base, ...it.affixes.map(a => a.name), ...it.tempers.map(a => a.name), ...it.special.map(a => a.name)].join(' ').toLowerCase();
+const searchText = it => [it.slotName, it.name, it.kind, it.base, ...it.affixes.map(a => a.name), ...it.tempers.map(a => a.name), ...it.special.map(a => a.name), ...(mxLines(it) || []).map(a => a.name)].join(' ').toLowerCase();
 
 function dollSlot(it, idx, side) {
   const gems = it.gems.filter(g => !g.rune && g.icon);
@@ -1006,7 +1061,16 @@ overlay.onState(s => {
 
 overlay.onTiers(t => { tiers = t; tierStamp++; renderAll(); });
 
+overlay.onTips(t => {
+  if (!t || !t.tips || (state && t.buildUrl !== state.buildUrl)) return;
+  mxTips = t.tips;
+  buildStamp++;
+  tipKey = null;
+  renderAll();
+});
+
 overlay.onBuild(b => {
+  mxTips = {};
   if (b && b.error) { build = null; buildError = b.error; }
   else { build = b; buildError = null; }
   if (build && ui.variant >= build.variants.length) ui.variant = 0;

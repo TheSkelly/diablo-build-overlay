@@ -517,3 +517,7 @@ label.chk { display: flex; align-items: center; gap: 8px; margin: 6px 0 10px; fo
 label.chk input { accent-color: var(--ember, #e0582a); }
 .item, .dslot { cursor: pointer; }
 .hint.warn { color: #f0a35a; }
+
+/* Maxroll's own item tooltip (its stylesheet is added by main) */
+.tip.mx { width: auto; background: none; border: 0; box-shadow: none; border-radius: 0; }
+.tip.mx .mxwrap .d4t-GameTooltip { font-size: 15px; margin: 0; filter: drop-shadow(0 14px 30px rgba(0,0,0,.7)); }

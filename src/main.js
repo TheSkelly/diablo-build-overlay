@@ -3,7 +3,7 @@
 // reads the builds from them, and draws its own panels on a transparent layer over
 // the game. It never reads game memory and never sends input to the game.
 
-const { app, BrowserWindow, clipboard, globalShortcut, ipcMain, screen, session, shell } = require('electron');
+const { app, BrowserWindow, clipboard, globalShortcut, ipcMain, net, screen, session, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 
@@ -245,6 +245,7 @@ async function extractBuild() {
         if (settings.variant >= variantCount) settings.variant = 0;
         sendState();
         send('build', data);
+        collectTips(myTry);
         return;
       }
       if (i === 5) send('build', data || { error: 'The page returned nothing.' });
@@ -253,6 +254,59 @@ async function extractBuild() {
     }
     await new Promise(r => setTimeout(r, 1500));
   }
+}
+
+// ---------- Maxroll's own item tooltips ----------
+// The gear tooltips are Maxroll's own: the hidden page draws each one through its
+// planner and we copy the HTML, so every number matches the site. Their stylesheet
+// comes along, trimmed to the tooltip rules.
+
+const tooltipScript = fs.readFileSync(path.join(__dirname, 'tooltips.js'), 'utf8');
+let tipCss = null;   // trimmed stylesheet, once it has been put into the HUD
+let lastTips = null; // { buildUrl, tips }, sent again when the HUD reloads
+
+function trimTooltipCss(css) {
+  // Keep top-level @font-face rules and rules whose selectors are all Maxroll's tooltip
+  // classes (.d4t-*, .d4-*). Skip @media and @container blocks and light-theme rules.
+  const out = [];
+  let i = 0;
+  while (i < css.length) {
+    const open = css.indexOf('{', i);
+    if (open < 0) break;
+    let depth = 1, j = open + 1;
+    while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
+    const sel = css.slice(i, open).trim();
+    const body = css.slice(open + 1, j - 1);
+    i = j;
+    if (sel.startsWith('@font-face')) { out.push(sel + '{' + body + '}'); continue; }
+    if (sel.startsWith('@') || /html|body|:root/.test(sel)) continue;
+    if (sel.split(',').every(p => /^\s*\.d4t?-[\w-]+/.test(p))) out.push(sel + '{' + body + '}');
+  }
+  return out.join('\n');
+}
+
+async function loadTipCss() {
+  if (tipCss) return;
+  const href = await site.webContents.executeJavaScript(
+    "([...document.querySelectorAll('link[rel=stylesheet]')].map(l => l.href).find(h => /d4-tools\\/.*embed\\.css/.test(h)) || '')", true);
+  if (!/^https:\/\/assets-ng\.maxroll\.gg\//.test(href)) return;
+  const res = await net.fetch(href);
+  if (!res.ok) return;
+  tipCss = trimTooltipCss(await res.text());
+  await hud.webContents.insertCSS(tipCss);
+}
+
+async function collectTips(myTry) {
+  try {
+    await loadTipCss();
+    const url = settings.buildUrl;
+    const r = await site.webContents.executeJavaScript(tooltipScript, true);
+    if (myTry !== extractTry || url !== settings.buildUrl) return;
+    if (r && r.tips && Object.keys(r.tips).length) {
+      lastTips = { buildUrl: url, tips: r.tips };
+      send('tips', lastTips);
+    } else if (r && r.error) console.warn('Maxroll tooltips:', r.error);
+  } catch (e) { console.warn('Maxroll tooltips:', e.message || e); }
 }
 
 // ---------- Maxroll's own page in a window ----------
@@ -527,6 +581,8 @@ function createWindows() {
     hud.webContents.setZoomFactor(settings.scale);
     sendState();
     sendTiers();
+    if (tipCss) hud.webContents.insertCSS(tipCss);
+    if (lastTips && lastTips.buildUrl === settings.buildUrl) send('tips', lastTips);
     showHud();
     if (!started) {
       started = true;

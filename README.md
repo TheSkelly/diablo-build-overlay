@@ -58,7 +58,7 @@ A section hotkey opens the build window on that tab, or closes the window if tha
 ## The panels
 
 - **Builds**: S and A tier builds from https://maxroll.gg/d4/tierlists/endgame-tier-list, with a class filter. Click one to load it.
-- **Gear**: one card per slot with the item icon, rarity and main affixes. Hover a card for the full tooltip: affixes, greater affixes, tempers, seasonal powers, the aspect or unique power and gems. The search box checks a drop: type a slot or affix and matching pieces light up.
+- **Gear**: one card per slot with the item icon, rarity and stats. Hover a card for Maxroll's own item tooltip, copied from the guide page so every number matches the site: item power, quality, armor, affix values with their max rolls, tempers, the aspect or unique power, socketed runes, flavor text and where it drops. Until those load (a few seconds after the build), a simpler tooltip shows the build's affixes. The search box checks a drop: type a slot or affix and matching pieces light up.
 - **Skills**: the skill bar, specialization and the full skill tree with the build's picks lit in gold and their ranks. Scroll to zoom, drag to move, double-click to fit. Hover any node for its description.
 - **Paragon**: every board rotated and in place, with the nodes to take lit by type and glyphs labeled. Hover a node for its stats, a legendary node for its power, a socket for its glyph.
 - **Talisman**, **Guide**, **Mercs**: the seal and charms, the guide summary, and the mercenary setup.
@@ -74,6 +74,7 @@ Everything is saved in `%APPDATA%\diablo-build-overlay\settings.json`. Edit it w
 
 - `src/main.js`: the HUD window, click-through, hotkeys, settings, the hidden Maxroll window
 - `src/extract.js`: runs inside the Maxroll guide page and pulls out the build
+- `src/tooltips.js`: runs inside the Maxroll guide page and copies its item tooltips
 - `src/tiers.js`: reads the Maxroll tier list page
 - `src/app.html`, `app.css`, `app.js`: the command bar, panels and tooltips
 - `src/boards.js`: draws the skill tree and the Paragon map
